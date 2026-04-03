@@ -1,4 +1,3 @@
-import { ComponentExample } from "@/components/component-example";
 import Login from "./login/page";
 
 

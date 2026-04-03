@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import {auth} from "../utils/api";
+import { useRouter } from "next/navigation";
+import { auth, setAuthSession } from "../utils/api";
 import {useForm}from "react-hook-form";
 import Link from "next/link";
 interface LoginForm{
@@ -8,16 +9,18 @@ interface LoginForm{
   password:string,
 }
 const Login = () => {
+  const router = useRouter();
   const [error, setError] = useState("");
   const{register,handleSubmit,formState:{errors,isSubmitting}}=useForm<LoginForm>();
   const onSubmit= async (data:LoginForm)=>{
     setError("");
     try{
-      const{token} = await auth.login(data);
-      localStorage.setItem("token", token);
-    }catch(error){
-      console.error("Login failed:",error);
-      setError(error instanceof Error ? error.message : "Invalid email or password");
+      const response = await auth.login(data);
+      setAuthSession(response);
+      router.push("/dashboard");
+    }catch(submitError){
+      console.error("Login failed:",submitError);
+      setError(submitError instanceof Error ? submitError.message : "Invalid email or password");
     }
       
   };
@@ -183,18 +186,24 @@ const Login = () => {
               </button>
             </div>
 
+            {error ? (
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                {error}
+              </div>
+            ) : null}
+
             {/* Submit Button */}
             <button
               disabled={isSubmitting}
               type="submit"
               className="w-full bg-[#0066cc] hover:bg-[#0052a3] text-white text-sm font-medium py-3 rounded-lg transition-colors"
             >
-              Sign In
+              {isSubmitting ? "Signing in..." : "Sign In"}
             </button>
 
             {/* Sign Up Link */}
             <p className="text-center text-gray-600 text-xs">
-              Don't have an account?{' '}
+              Don&apos;t have an account?{" "}
               <Link type="button" className="text-[#0052a3] font-medium hover:underline" href="/registration">
                 Request Access
               </Link>

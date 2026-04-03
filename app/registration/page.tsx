@@ -134,7 +134,7 @@ const Registration = () => {
           </div>
 
           <h2 className="text-white text-2xl font-bold mb-4">
-            Join Kenya's Leading<br />Receivables Financing Platform
+            Join Kenya&apos;s Leading<br />Receivables Financing Platform
           </h2>
 
           <div className="space-y-4 mt-8">
