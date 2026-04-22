@@ -5,16 +5,22 @@ const API_PROXY_PREFIX = "/api/backend";
 const normalizeEndpoint = (endpoint: string) => endpoint.replace(/^\/+|\/+$/g, "");
 
 const AUTH_TOKEN_STORAGE_KEY = "auth_token";
+const REFRESH_TOKEN_STORAGE_KEY = "refresh_token";
 const LEGACY_TOKEN_STORAGE_KEY = "token";
 const USER_STORAGE_KEY = "user";
 
 export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const isFormPayload =
+    options.body instanceof FormData || options.body instanceof URLSearchParams;
+  const normalizedHeaders = new Headers(options.headers || {});
+
+  if (!isFormPayload && !normalizedHeaders.has("Content-Type")) {
+    normalizedHeaders.set("Content-Type", "application/json");
+  }
+
   const response = await fetch(`${API_PROXY_PREFIX}/${normalizeEndpoint(endpoint)}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers: normalizedHeaders,
   });
 
   if (!response.ok) {
@@ -33,7 +39,7 @@ export async function authenticatedApiFetch<T>(
   return apiFetch<T>(endpoint, {
     ...options,
     headers: {
-      Authorization: `Token ${token}`,
+      Authorization: `Bearer ${token}`,
       ...(options.headers || {}),
     },
   });
@@ -55,6 +61,23 @@ export const invoices = {
     authenticatedApiFetch<PaginatedResponse<ApiInvoice> | ApiInvoice[]>("invoices/", token),
   getById: (token: string, invoiceId: number | string) =>
     authenticatedApiFetch<ApiInvoice>(`invoices/${invoiceId}/`, token),
+  create: (token: string, data: InvoiceCreatePayload) => {
+    const form = new URLSearchParams();
+
+    Object.entries(data).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && `${value}`.length > 0) {
+        form.append(key, `${value}`);
+      }
+    });
+
+    return authenticatedApiFetch<ApiInvoice>("invoices/", token, {
+      method: "POST",
+      body: form,
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+    });
+  },
 };
 
 export const getStoredAuthToken = () => {
@@ -91,8 +114,16 @@ export const setAuthSession = (response: LoginResponse | RegistrationResponse) =
     return;
   }
 
-  window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, response.token);
-  window.localStorage.setItem(LEGACY_TOKEN_STORAGE_KEY, response.token);
+  const accessToken = "access" in response ? response.access : response.token;
+  const refreshToken = "refresh" in response ? response.refresh : undefined;
+
+  window.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
+  window.localStorage.setItem(LEGACY_TOKEN_STORAGE_KEY, accessToken);
+
+  if (refreshToken) {
+    window.localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+  }
+
   window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(response.user));
 };
 
@@ -103,6 +134,7 @@ export const clearAuthSession = () => {
 
   window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
+  window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(USER_STORAGE_KEY);
 };
 
@@ -116,6 +148,8 @@ export const convertFileToBase64 = (file: File): Promise<string> => {
 }
 
 export interface LoginResponse {
+  access: string;
+  refresh: string;
   user: {
     id: number;
     username: string;
@@ -134,8 +168,6 @@ export interface LoginResponse {
     company_name?: string;
     kra_pin?: string;
   };
-  token: string;
-  user_type: string;
 }
 
 export interface RegistrationPayload {
@@ -173,6 +205,18 @@ export interface RegistrationResponse {
   };
   token: string;
   user_type: string;
+}
+
+export interface InvoiceCreatePayload {
+  invoice_number: string;
+  invoice_amount: string;
+  invoice_date: string;
+  due_date: string;
+  discount_rate?: string;
+  advance_rate?: string;
+  advance_amount?: string;
+  retention_amount?: string;
+  status?: string;
 }
 
 export interface Role {

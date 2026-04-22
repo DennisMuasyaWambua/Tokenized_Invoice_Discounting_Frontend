@@ -9,6 +9,7 @@ import {
   getStoredUser,
   invoices,
   normalizeInvoice,
+  type InvoiceCreatePayload,
   type LoginResponse,
   type NormalizedInvoice,
 } from "../utils/api";
@@ -62,6 +63,26 @@ const statusOptions = [
   "rejected",
   "defaulted",
 ] as const;
+
+const defaultCreateForm = (): InvoiceCreatePayload => {
+  const today = new Date();
+  const dueDate = new Date(today);
+  dueDate.setDate(today.getDate() + 30);
+
+  const toDateInput = (value: Date) => value.toISOString().slice(0, 10);
+
+  return {
+    invoice_number: `UI-TEST-${Date.now()}`,
+    invoice_amount: "50000.00",
+    invoice_date: toDateInput(today),
+    due_date: toDateInput(dueDate),
+    discount_rate: "4.25",
+    advance_rate: "85.00",
+    advance_amount: "42500.00",
+    retention_amount: "7500.00",
+    status: "pending",
+  };
+};
 
 const demoInvoices: NormalizedInvoice[] = [
   {
@@ -214,6 +235,10 @@ const Dashboard = () => {
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [error, setError] = useState("");
   const [infoMessage, setInfoMessage] = useState("");
+  const [createMessage, setCreateMessage] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
+  const [createForm, setCreateForm] = useState<InvoiceCreatePayload>(defaultCreateForm);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof statusOptions)[number]>("all");
 
@@ -341,6 +366,46 @@ const Dashboard = () => {
     router.replace("/login");
   };
 
+  const handleCreateFormChange = (field: keyof InvoiceCreatePayload, value: string) => {
+    setCreateForm((current) => ({
+      ...current,
+      [field]: value,
+    }));
+  };
+
+  const handleCreateInvoice = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!token) {
+      return;
+    }
+
+    setCreateError("");
+    setCreateMessage("");
+    setIsCreatingInvoice(true);
+
+    try {
+      const created = normalizeInvoice(await invoices.create(token, createForm));
+
+      setInvoiceItems((current) => {
+        const withoutDemo = current.filter((invoice) => invoice.id < 900000);
+        return [created, ...withoutDemo];
+      });
+      setSelectedInvoiceId(created.id);
+      setInfoMessage("");
+      setCreateMessage(`Invoice ${created.invoiceNumber} created successfully.`);
+      setCreateForm(defaultCreateForm());
+    } catch (submitError) {
+      setCreateError(
+        submitError instanceof Error
+          ? submitError.message
+          : "We could not create the invoice right now."
+      );
+    } finally {
+      setIsCreatingInvoice(false);
+    }
+  };
+
   if (!authReady || isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 p-6 lg:p-10">
@@ -431,6 +496,155 @@ const Dashboard = () => {
             </p>
             <p className="mt-2 text-sm text-gray-500">Approval queue and discount pricing</p>
           </div>
+        </section>
+
+        <section className="rounded-[28px] border border-[#dbe6f4] bg-white shadow-sm">
+          <div className="border-b border-[#e4ecf6] p-6">
+            <p className="text-xs uppercase tracking-[0.18em] text-gray-500">Create invoice</p>
+            <h2 className="mt-2 text-2xl font-bold text-gray-900">Production test submission</h2>
+            <p className="mt-2 text-sm text-gray-500">
+              This form uses the live Railway contract: bearer auth plus form-encoded invoice creation.
+            </p>
+          </div>
+
+          <form onSubmit={handleCreateInvoice} className="grid gap-4 p-6 md:grid-cols-2 xl:grid-cols-5">
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Invoice number
+              </span>
+              <input
+                value={createForm.invoice_number}
+                onChange={(event) => handleCreateFormChange("invoice_number", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+                required
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Amount
+              </span>
+              <input
+                value={createForm.invoice_amount}
+                onChange={(event) => handleCreateFormChange("invoice_amount", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+                required
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Invoice date
+              </span>
+              <input
+                type="date"
+                value={createForm.invoice_date}
+                onChange={(event) => handleCreateFormChange("invoice_date", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+                required
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Due date
+              </span>
+              <input
+                type="date"
+                value={createForm.due_date}
+                onChange={(event) => handleCreateFormChange("due_date", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+                required
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Status
+              </span>
+              <select
+                value={createForm.status}
+                onChange={(event) => handleCreateFormChange("status", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+              >
+                {statusOptions
+                  .filter((status) => status !== "all")
+                  .map((status) => (
+                    <option key={status} value={status}>
+                      {statusLabel(status)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Discount rate
+              </span>
+              <input
+                value={createForm.discount_rate}
+                onChange={(event) => handleCreateFormChange("discount_rate", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Advance rate
+              </span>
+              <input
+                value={createForm.advance_rate}
+                onChange={(event) => handleCreateFormChange("advance_rate", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Advance amount
+              </span>
+              <input
+                value={createForm.advance_amount}
+                onChange={(event) => handleCreateFormChange("advance_amount", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-medium uppercase tracking-[0.14em] text-gray-500">
+                Retention amount
+              </span>
+              <input
+                value={createForm.retention_amount}
+                onChange={(event) => handleCreateFormChange("retention_amount", event.target.value)}
+                className="w-full rounded-2xl border border-[#d7e2f1] bg-[#f7fafe] px-4 py-3 text-sm outline-none transition focus:border-[#0052a3] focus:ring-2 focus:ring-[#0052a3]/20"
+              />
+            </label>
+
+            <div className="flex items-end">
+              <button
+                type="submit"
+                disabled={isCreatingInvoice}
+                className="w-full rounded-2xl bg-[#0052a3] px-4 py-3 text-sm font-medium text-white transition hover:bg-[#00458a] disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isCreatingInvoice ? "Creating..." : "Create invoice"}
+              </button>
+            </div>
+
+            <div className="md:col-span-2 xl:col-span-5">
+              {createMessage ? (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+                  {createMessage}
+                </div>
+              ) : null}
+
+              {createError ? (
+                <div className="mt-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  {createError}
+                </div>
+              ) : null}
+            </div>
+          </form>
         </section>
 
         <section className="grid gap-6 xl:grid-cols-[1.4fr_0.9fr]">
